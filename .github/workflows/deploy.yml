@@ -1,0 +1,52 @@
+name: Deploy to EC2
+
+on:
+  workflow_run:
+    workflows: [Build & Push Images]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          
+      - name: Debug key format
+        run: |
+          echo "$SSH_KEY" | head -n 3
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          
+      - name: Copy compose file to EC2
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          printf "%s" "$SSH_KEY" > /tmp/ec2_key
+          chmod 600 /tmp/ec2_key
+          scp -i /tmp/ec2_key \
+              -o StrictHostKeyChecking=no \
+              docker/docker-compose.prod.yml \
+              ubuntu@13.51.115.208:/home/ubuntu/icanon/docker-compose.yml
+
+      - name: Pull & restart services
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          GHCR_TOKEN:    ${{ secrets.GH_TOKEN }}
+          GHCR_USERNAME: ${{ secrets.GH_USERNAME }}
+        run: |
+          ssh -i /tmp/ec2_key \
+              -o StrictHostKeyChecking=no \
+              ubuntu@13.51.115.208 \
+              "cd /home/ubuntu/icanon && \
+               echo '${GHCR_TOKEN}' | docker login ghcr.io \
+                   -u '${GHCR_USERNAME}' --password-stdin && \
+               docker compose pull && \
+               docker compose up -d"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f /tmp/ec2_key

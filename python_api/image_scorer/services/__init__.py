@@ -1,0 +1,1 @@
+from image_scorer.services.quality_assessment import QualityAssessment

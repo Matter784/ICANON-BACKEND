@@ -1,0 +1,59 @@
+server:
+  # Render injects PORT for web services; falls back to 8080 elsewhere
+  port: ${PORT:8080}
+
+# allowed origins
+allowed:
+  origins: ${ALLOWED_ORIGINS}
+
+# MySQL connection
+spring:
+  datasource:
+    # Set DATASOURCE_URL directly, or DB_HOST / DB_PORT / DB_NAME (used on Render)
+    url: ${DATASOURCE_URL:jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME:icanon}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USER}
+    password: ${DB_PASS}
+
+
+  # redis
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      database: ${REDIS_DB}
+
+  # rabbitmq
+  rabbitmq:
+    username: ${RABBIT_USER}
+    password: ${RABBIT_PASSWORD}
+    host: ${RABBIT_HOST}
+    port: ${RABBIT_PORT}
+
+# stripe
+stripe:
+  secret:
+    key: ${STRIPE_KEY}
+  webhook:
+    secret: ${STRIPE_WEBHOOK_SECRET}
+
+# storage
+storage:
+  access-key: ${STORAGE_ACCESS_KEY}
+  secret-key: ${STORAGE_SECRET_KEY}
+  region: ${STORAGE_REGION}
+  bucket: ${STORAGE_BUCKET}
+
+#logger
+logging:
+  level:
+    com:
+      icanon:
+        backend: DEBUG
+
+frontend:
+  url: ${FRONTEND_URL}
+  admin: ${ADMIN_URL}
+  
+springdoc:
+  api-docs:
+    enabled: false

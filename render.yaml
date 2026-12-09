@@ -1,0 +1,195 @@
+# ICANON — Render Blueprint
+# Deploy: Render Dashboard -> New -> Blueprint -> pick this repo.
+# Every service must be in the same region so they can talk over the private network.
+# Values marked `sync: false` are secrets you type in the dashboard on first deploy.
+# See RENDER.md for the full walkthrough.
+
+services:
+  # ---------------------------------------------------------------- MySQL
+  - type: pserv
+    name: icanon-mysql
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    dockerfilePath: ./docker/render/mysql/Dockerfile
+    dockerContext: ./docker/render/mysql
+    buildFilter:
+      paths: [docker/render/mysql/**]
+    disk:
+      name: mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 10
+    envVars:
+      - key: MYSQL_DATABASE
+        value: icanon
+      - key: MYSQL_USER
+        value: icanon
+      - key: MYSQL_PASSWORD
+        generateValue: true
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+
+  # ------------------------------------------------------------- RabbitMQ
+  - type: pserv
+    name: icanon-rabbitmq
+    runtime: image
+    region: frankfurt
+    plan: starter
+    image:
+      url: docker.io/library/rabbitmq:4.1-management-alpine
+    disk:
+      name: rabbitmq-data
+      mountPath: /var/lib/rabbitmq
+      sizeGB: 1
+    envVars:
+      # fixed node name so the data on the disk survives redeploys (hostnames change)
+      - key: RABBITMQ_NODENAME
+        value: rabbit@localhost
+      - key: RABBITMQ_DEFAULT_USER
+        value: icanon
+      - key: RABBITMQ_DEFAULT_PASS
+        generateValue: true
+
+  # ------------------------------------------------------- Redis (Key Value)
+  - type: keyvalue
+    name: icanon-redis
+    region: frankfurt
+    plan: starter
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # internal connections only
+
+  # ------------------------------------------------------ Spring Boot API
+  - type: web
+    name: icanon-backend
+    runtime: docker
+    region: frankfurt
+    plan: standard # Spring Boot needs ~1 GB+; starter (512 MB) is too small
+    dockerfilePath: ./backend/icanon-backend/Dockerfile
+    dockerContext: ./backend/icanon-backend
+    healthCheckPath: /actuator/health
+    buildFilter:
+      paths: [backend/icanon-backend/**]
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: JWT_SECRET
+        generateValue: true
+
+      # database
+      - key: DB_HOST
+        fromService: { type: pserv, name: icanon-mysql, property: host }
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        value: icanon
+      - key: DB_USER
+        value: icanon
+      - key: DB_PASS
+        fromService: { type: pserv, name: icanon-mysql, envVarKey: MYSQL_PASSWORD }
+
+      # redis
+      - key: REDIS_HOST
+        fromService: { type: keyvalue, name: icanon-redis, property: host }
+      - key: REDIS_PORT
+        fromService: { type: keyvalue, name: icanon-redis, property: port }
+      - key: REDIS_DB
+        value: "0"
+
+      # rabbitmq
+      - key: RABBIT_HOST
+        fromService: { type: pserv, name: icanon-rabbitmq, property: host }
+      - key: RABBIT_PORT
+        value: "5672"
+      - key: RABBIT_USER
+        value: icanon
+      - key: RABBIT_PASSWORD
+        fromService: { type: pserv, name: icanon-rabbitmq, envVarKey: RABBITMQ_DEFAULT_PASS }
+
+      # public URLs: change if Render gives your services different names
+      - key: FRONTEND_URL
+        value: https://icanon-app.onrender.com
+      - key: ADMIN_URL
+        value: https://icanon-admin.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: https://icanon-app.onrender.com,https://icanon-admin.onrender.com
+
+      # secrets: entered in the dashboard
+      - key: STRIPE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STORAGE_ACCESS_KEY
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false
+      - key: STORAGE_REGION
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+
+  # ------------------------------------------- Python image-scoring worker
+  - type: worker
+    name: icanon-image-workers
+    runtime: docker
+    region: frankfurt
+    plan: standard # loads ML models; use pro (4 GB) if it runs out of memory
+    dockerfilePath: ./python_api/Dockerfile
+    dockerContext: ./python_api
+    buildFilter:
+      paths: [python_api/**]
+    envVars:
+      - key: ENV
+        value: prod
+      - key: MAX_WORKERS
+        value: "1"
+      - key: REDIS_HOST
+        fromService: { type: keyvalue, name: icanon-redis, property: host }
+      - key: REDIS_PORT
+        fromService: { type: keyvalue, name: icanon-redis, property: port }
+      - key: REDIS_DB
+        value: "0"
+      - key: RABBIT_HOST
+        fromService: { type: pserv, name: icanon-rabbitmq, property: host }
+      - key: RABBIT_USER
+        value: icanon
+      - key: RABBIT_PASSWORD
+        fromService: { type: pserv, name: icanon-rabbitmq, envVarKey: RABBITMQ_DEFAULT_PASS }
+      - key: STORAGE_ACCESS_KEY
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false
+      - key: STORAGE_REGION
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+
+  # ------------------------------------------------------ AI search agent
+  - type: worker
+    name: icanon-ai-agent
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    dockerfilePath: ./ai_agent/Dockerfile
+    dockerContext: ./ai_agent
+    buildFilter:
+      paths: [ai_agent/**]
+    envVars:
+      - key: RABBIT_HOST
+        fromService: { type: pserv, name: icanon-rabbitmq, property: host }
+      - key: RABBIT_PORT
+        value: "5672"
+      - key: RABBIT_VHOST
+        value: /
+      - key: RABBIT_USER
+        value: icanon
+      - key: RABBIT_PASSWORD
+        fromService: { type: pserv, name: icanon-rabbitmq, envVarKey: RABBITMQ_DEFAULT_PASS }
+      - key: RETRY_TTL_MS
+        value: "5000"
+      - key: MAX_RETRIES
+        value: "3"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: OPENAI_API_KEY
+        sync: false
+

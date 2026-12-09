@@ -1,0 +1,17 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+venv/
+.env/
+node_modules/
+*.log
+*.sqlite3
+*.db
+data/
+images/
+tests/
+.idea

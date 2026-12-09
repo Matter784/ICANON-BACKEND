@@ -1,0 +1,9 @@
+package com.icanon.backend.image_search.dto;
+
+import jakarta.validation.constraints.NotBlank;
+
+public record AiFilterRequest(
+        @NotBlank
+        String message
+) {
+}

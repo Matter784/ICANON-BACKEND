@@ -1,0 +1,7 @@
+target/
+.git/
+*.log
+*.md
+.idea
+api-docs.html
+api-docs.json

@@ -1,0 +1,279 @@
+name: Build & Push Images
+
+on:
+  push:
+    branches: [main, develop]
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend:  ${{ steps.changes.outputs.backend }}
+      python:   ${{ steps.changes.outputs.python }}
+      ai_agent: ${{ steps.changes.outputs.ai_agent }}
+      tag_latest:  ${{ steps.tags.outputs.tag_latest }}
+      tag_version: ${{ steps.tags.outputs.tag_version }}
+      prefix:      ${{ steps.tags.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed services
+        id: changes
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          echo "backend=$(echo "$CHANGED"  | grep -q '^backend/'   && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "python=$(echo "$CHANGED"   | grep -q '^python_api/' && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "ai_agent=$(echo "$CHANGED" | grep -q '^ai_agent/'  && echo true || echo false)" >> $GITHUB_OUTPUT
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "tag_latest=latest"               >> $GITHUB_OUTPUT
+            echo "tag_version=main-${SHORT_SHA}"   >> $GITHUB_OUTPUT
+            echo "prefix=main-"                    >> $GITHUB_OUTPUT
+          else
+            echo "tag_latest=develop-latest"          >> $GITHUB_OUTPUT
+            echo "tag_version=develop-${SHORT_SHA}"   >> $GITHUB_OUTPUT
+            echo "prefix=develop-"                       >> $GITHUB_OUTPUT
+          fi
+
+  build-backend:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/vutlhari-proj/icanon-backend
+      TAG_LATEST:  ${{ needs.detect-changes.outputs.tag_latest }}
+      TAG_VERSION: ${{ needs.detect-changes.outputs.tag_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GH_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GH_USERNAME }}" --password-stdin
+
+      - name: Build & push
+        run: |
+          docker build \
+            -t $IMAGE:$TAG_LATEST \
+            -t $IMAGE:$TAG_VERSION \
+            ./backend/icanon-backend
+          docker push $IMAGE:$TAG_LATEST
+          docker push $IMAGE:$TAG_VERSION
+
+      - name: Prune old images
+        env:
+          GHCR_TOKEN: ${{ secrets.GH_TOKEN }}
+          IMAGE_NAME: icanon-backend
+          PREFIX:     ${{ needs.detect-changes.outputs.prefix }}
+        run: |
+          curl -s \
+            -H "Authorization: Bearer $GHCR_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/user/packages/container/${IMAGE_NAME}/versions" \
+            > versions.json
+ 
+          python3 - <<'EOF'
+          import json, urllib.request, os
+ 
+          token      = os.environ['GHCR_TOKEN']
+          image_name = os.environ['IMAGE_NAME']
+          prefix     = os.environ['PREFIX']
+ 
+          with open('versions.json') as f:
+              versions = json.load(f)
+ 
+          def delete_version(version_id):
+              url = f'https://api.github.com/user/packages/container/{image_name}/versions/{version_id}'
+              req = urllib.request.Request(url, method='DELETE')
+              req.add_header('Authorization', f'Bearer {token}')
+              req.add_header('Accept', 'application/vnd.github+json')
+              try:
+                  urllib.request.urlopen(req)
+                  print(f'Deleted version ID: {version_id}')
+              except Exception as e:
+                  print(f'Failed to delete {version_id}: {e}')
+ 
+          untagged = [
+              v for v in versions
+              if not v.get('metadata', {}).get('container', {}).get('tags', [])
+          ]
+          print(f'Found {len(untagged)} untagged versions to clean up')
+          for v in untagged:
+              delete_version(v['id'])
+ 
+          protected = {'latest', 'develop-latest'}
+          matched = [
+              v for v in versions
+              if any(t.startswith(prefix) for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+              and not any(t in protected for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+          ]
+          matched.sort(key=lambda v: v['created_at'])
+          to_delete = matched[:-2] if len(matched) > 2 else []
+          print(f'Found {len(matched)} versioned tags, deleting {len(to_delete)} oldest')
+          for v in to_delete:
+              print(f'Deleting: {v["metadata"]["container"]["tags"]}')
+              delete_version(v['id'])
+          EOF
+          rm -f versions.json
+
+  build-python:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/vutlhari-proj/icanon-python-api
+      TAG_LATEST:  ${{ needs.detect-changes.outputs.tag_latest }}
+      TAG_VERSION: ${{ needs.detect-changes.outputs.tag_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GH_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GH_USERNAME }}" --password-stdin
+
+      - name: Build & push
+        run: |
+          docker build \
+            -t $IMAGE:$TAG_LATEST \
+            -t $IMAGE:$TAG_VERSION \
+            ./python_api
+          docker push $IMAGE:$TAG_LATEST
+          docker push $IMAGE:$TAG_VERSION
+
+      - name: Prune old images
+        env:
+          GHCR_TOKEN: ${{ secrets.GH_TOKEN }}
+          IMAGE_NAME: icanon-python-api
+          PREFIX:     ${{ needs.detect-changes.outputs.prefix }}
+        run: |
+          curl -s \
+            -H "Authorization: Bearer $GHCR_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/user/packages/container/${IMAGE_NAME}/versions" \
+            > versions.json
+ 
+          python3 - <<'EOF'
+          import json, urllib.request, os
+ 
+          token      = os.environ['GHCR_TOKEN']
+          image_name = os.environ['IMAGE_NAME']
+          prefix     = os.environ['PREFIX']
+ 
+          with open('versions.json') as f:
+              versions = json.load(f)
+ 
+          def delete_version(version_id):
+              url = f'https://api.github.com/user/packages/container/{image_name}/versions/{version_id}'
+              req = urllib.request.Request(url, method='DELETE')
+              req.add_header('Authorization', f'Bearer {token}')
+              req.add_header('Accept', 'application/vnd.github+json')
+              try:
+                  urllib.request.urlopen(req)
+                  print(f'Deleted version ID: {version_id}')
+              except Exception as e:
+                  print(f'Failed to delete {version_id}: {e}')
+ 
+          untagged = [
+              v for v in versions
+              if not v.get('metadata', {}).get('container', {}).get('tags', [])
+          ]
+          print(f'Found {len(untagged)} untagged versions to clean up')
+          for v in untagged:
+              delete_version(v['id'])
+ 
+          protected = {'latest', 'develop-latest'}
+          matched = [
+              v for v in versions
+              if any(t.startswith(prefix) for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+              and not any(t in protected for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+          ]
+          matched.sort(key=lambda v: v['created_at'])
+          to_delete = matched[:-2] if len(matched) > 2 else []
+          print(f'Found {len(matched)} versioned tags, deleting {len(to_delete)} oldest')
+          for v in to_delete:
+              print(f'Deleting: {v["metadata"]["container"]["tags"]}')
+              delete_version(v['id'])
+          EOF
+          rm -f versions.json
+
+  build-ai-agent:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ai_agent == 'true'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/vutlhari-proj/icanon-ai-agent
+      TAG_LATEST:  ${{ needs.detect-changes.outputs.tag_latest }}
+      TAG_VERSION: ${{ needs.detect-changes.outputs.tag_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GH_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GH_USERNAME }}" --password-stdin
+
+      - name: Build & push
+        run: |
+          docker build \
+            -t $IMAGE:$TAG_LATEST \
+            -t $IMAGE:$TAG_VERSION \
+            ./ai_agent
+          docker push $IMAGE:$TAG_LATEST
+          docker push $IMAGE:$TAG_VERSION
+
+      - name: Prune old images
+        env:
+          GHCR_TOKEN: ${{ secrets.GH_TOKEN }}
+          IMAGE_NAME: icanon-ai-agent
+          PREFIX:     ${{ needs.detect-changes.outputs.prefix }}
+        run: |
+          curl -s \
+            -H "Authorization: Bearer $GHCR_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/user/packages/container/${IMAGE_NAME}/versions" \
+            > versions.json
+ 
+          python3 - <<'EOF'
+          import json, urllib.request, os
+ 
+          token      = os.environ['GHCR_TOKEN']
+          image_name = os.environ['IMAGE_NAME']
+          prefix     = os.environ['PREFIX']
+ 
+          with open('versions.json') as f:
+              versions = json.load(f)
+ 
+          def delete_version(version_id):
+              url = f'https://api.github.com/user/packages/container/{image_name}/versions/{version_id}'
+              req = urllib.request.Request(url, method='DELETE')
+              req.add_header('Authorization', f'Bearer {token}')
+              req.add_header('Accept', 'application/vnd.github+json')
+              try:
+                  urllib.request.urlopen(req)
+                  print(f'Deleted version ID: {version_id}')
+              except Exception as e:
+                  print(f'Failed to delete {version_id}: {e}')
+ 
+          untagged = [
+              v for v in versions
+              if not v.get('metadata', {}).get('container', {}).get('tags', [])
+          ]
+          print(f'Found {len(untagged)} untagged versions to clean up')
+          for v in untagged:
+              delete_version(v['id'])
+ 
+          protected = {'latest', 'develop-latest'}
+          matched = [
+              v for v in versions
+              if any(t.startswith(prefix) for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+              and not any(t in protected for t in v.get('metadata', {}).get('container', {}).get('tags', []))
+          ]
+          matched.sort(key=lambda v: v['created_at'])
+          to_delete = matched[:-2] if len(matched) > 2 else []
+          print(f'Found {len(matched)} versioned tags, deleting {len(to_delete)} oldest')
+          for v in to_delete:
+              print(f'Deleting: {v["metadata"]["container"]["tags"]}')
+              delete_version(v['id'])
+          EOF
+          rm -f versions.json

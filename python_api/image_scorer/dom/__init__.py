@@ -1,0 +1,1 @@
+from image_scorer.dom.dom import DOM

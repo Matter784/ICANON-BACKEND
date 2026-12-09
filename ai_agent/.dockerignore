@@ -1,0 +1,12 @@
+.idea
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+.gitignore
+.git
+.env
+venv/
+.env/
+.log

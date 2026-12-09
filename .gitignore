@@ -1,0 +1,82 @@
+/.vscode/launch.json
+# stray nested clone of the old repo
+/software-project/
+*.log
+.idea
+.idea/
+docker/db/backups/*
+!docker/db/backups/latest.sql
+
+*.swp
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.swp
+*~
+
+# Java / Spring Boot
+target/
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+.mvn/wrapper/maven-wrapper.jar
+
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+.env
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+celerybeat-schedule
+celerybeat.pid
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# Logs
+*.log
+logs/
+tmp/
+*.tmp
+*.bak
+*.orig
+
+# Node / Frontend
+node_modules/
+.next/
+out/
+.nuxt/
+dist/
+.parcel-cache/
+
+# CI
+jenkins_home/
+.jenkins/
+
+docker/storage/*

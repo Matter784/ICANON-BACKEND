@@ -1,0 +1,5 @@
+[mysqld]
+datadir=/var/lib/mysql/data
+# keep memory usage modest on small Render instances
+innodb_buffer_pool_size=256M
+max_connections=100

@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: icanon-backend
+
+  main:
+    allow-bean-definition-overriding: true
+
+  profiles:
+    default: dev
+  # driver
+  datasource:
+    driver-class-name: com.mysql.jdbc.Driver
+
+  # hibernate setting
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    database-platform: org.hibernate.dialect.MySQLDialect
+
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 2GB
+
+# runs on localhost
+server:
+  address: 0.0.0.0
+
+  tomcat:
+    max-swallow-size: 500MB
+    max-part-count: 500
+
+#jwt
+jwt:
+  secret: ${JWT_SECRET:secret-key-change-me-to-random-32-char-secret}
+  expiration-ms: 3600000
+

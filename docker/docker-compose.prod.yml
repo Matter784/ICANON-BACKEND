@@ -1,0 +1,172 @@
+name: icanon
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: icanon-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/icanon.conf:ro
+      - ./certbot/www:/var/www/certbot
+    networks:
+      - backend-network
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  db:
+    image: mysql:8-debian
+    container_name: db
+    hostname: db
+    restart: unless-stopped
+    networks:
+      - backend-network
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: icanon
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASS}
+    volumes:
+      - db-data:/var/lib/mysql
+    expose:
+      - "3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 60s
+
+  backend:
+    image: ghcr.io/vutlhari-proj/icanon-backend:latest
+    container_name: backend
+    hostname: backend
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 2g
+    cpus: 1.5
+    networks:
+      - backend-network
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  image-workers:
+    image:  ghcr.io/vutlhari-proj/icanon-python-api:latest
+    container_name: image-workers
+    hostname: image-workers
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 6g
+    cpus: 2
+    networks:
+      - backend-network
+    env_file:
+      - .env
+    command: python -m app.main
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  ai-agent:
+    image: ghcr.io/vutlhari-proj/icanon-ai-agent:latest
+    container_name: ai-agent
+    hostname: ai-agent
+    read_only: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 1
+    networks:
+      - backend-network
+    env_file:
+      - .env
+    command: python -m app.main
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  redis:
+    image: redis:8-alpine
+    container_name: icanon-redis
+    command: redis-server --save 60 1 --loglevel warning
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 512m
+    networks:
+      - backend-network
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    container_name: rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 1g
+    networks:
+      - backend-network
+    expose:
+      - "15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    
+networks:
+ backend-network:
+    driver: bridge
+
+volumes:
+  db-data:
+  redis_data:
+  rabbitmq_data:

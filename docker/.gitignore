@@ -1,0 +1,6 @@
+images/
+docker-compose.yml
+docker-compose.yml.swp
+docker-compose.override.yml
+docker-compose.network.yml
+.env.prod

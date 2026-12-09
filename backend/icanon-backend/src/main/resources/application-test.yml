@@ -1,0 +1,57 @@
+server:
+  port: 8080
+
+# allowed origins
+allowed:
+  origins: http://localhost:*,http://10.*.*.*:*,http://192.*.*.*:*,http://fastapi:*
+
+# MySQL connection
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration
+  main:
+    allow-bean-definition-overriding: true
+
+  datasource:
+    url: jdbc:h2:mem:testdb
+    password:
+    driver-class-name: org.h2.Driver
+    username: sa
+
+  # redis
+  data:
+    redis:
+      host: test
+      port: 6379
+
+  # rabbitmq
+  rabbitmq:
+    username: test
+    password: test
+
+# stripe
+stripe:
+  secret:
+    key: test
+  webhook:
+    secret: test
+
+# storage
+storage:
+  access-key: test
+  secret-key: test
+  region: test
+  bucket: test
+
+#logger
+logging:
+  level:
+    com:
+      icanon:
+        backend: DEBUG
+
+frontend:
+  url: http://test.test
+  admin: http://test.test
