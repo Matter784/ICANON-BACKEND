@@ -16,19 +16,22 @@ Everything is described in [`render.yaml`](render.yaml) (a Render Blueprint). On
 > Disks and private services need paid instance types, so this blueprint uses
 > `starter` and `standard` plans. Change `plan:` in `render.yaml` if you want something else.
 
-## 1. Push the code
+## 1. Two repositories, two Blueprints
 
-Render deploys from GitHub. Push the branch to GitHub first. If you also rename the GitHub
-repository to `icanon`, update your local remote:
+The app is split across two GitHub repositories, each with its own `render.yaml`:
 
-```bash
-git remote set-url origin git@github.com:vutlhari-proj/icanon.git
-```
+| Repository | Blueprint creates |
+|---|---|
+| [`Matter784/ICANON-BACKEND`](https://github.com/Matter784/ICANON-BACKEND) | backend, image-workers, ai-agent, MySQL, RabbitMQ, Redis |
+| [`Matter784/ICANO-Frontend`](https://github.com/Matter784/ICANO-Frontend) | `icanon-app` and `icanon-admin` static sites (free) |
 
-## 2. Create the Blueprint
+Deploy the **backend Blueprint first**, so its URL exists before the frontends are built.
+Render deploys the `main` branch and redeploys on every push to it.
+
+## 2. Create the Blueprints
 
 1. Go to Render Dashboard → **New** → **Blueprint**.
-2. Connect the GitHub repo and pick the branch (usually `main`).
+2. Connect `Matter784/ICANON-BACKEND` and pick the `main` branch.
 3. Render reads `render.yaml` and asks for each `sync: false` secret:
 
 | Variable | Used by | Value |
@@ -41,6 +44,8 @@ git remote set-url origin git@github.com:vutlhari-proj/icanon.git
 Render generates the DB, RabbitMQ and JWT secrets itself, and wires up the hostnames between services.
 
 4. Click **Apply**. The first build takes a while: the Python image installs ML libraries.
+5. When `icanon-backend` is live, repeat steps 1–4 with `Matter784/ICANO-Frontend`.
+   It has no secrets to fill in.
 
 ## 3. Check the public URLs
 

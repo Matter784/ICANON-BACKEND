@@ -173,7 +173,13 @@ public class ImageServiceImpl implements ImageService {
         for (ImagePayload payload : images) {
             log.debug("[storeAndProcessImage] Customer {} uploading image {}",
                     batch.getCustomer().getId(), payload.originalFilename());
-            processingService.processSingleImage(batch.getId(), payload);
+            try {
+                processingService.processSingleImage(batch.getId(), payload);
+            } catch (Exception e) {
+                // Keep going: one bad image must not stop the rest of the batch.
+                log.error("[storeAndProcessImage] unexpected error for image {} in batch {}",
+                        payload.originalFilename(), batchId, e);
+            }
         }
     }
 

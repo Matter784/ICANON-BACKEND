@@ -63,8 +63,18 @@ public class ImageProcessingService {
         InputStream validationStream =
                 new ByteArrayInputStream(payload.bytes());
 
-        ImageValidationResult vr =
-                imageValidator.validate(validationStream);
+        ImageValidationResult vr;
+        try {
+            vr = imageValidator.validate(validationStream);
+        } catch (Exception e) {
+            // Unsupported format (e.g. HEIC), corrupt file or too many pixels.
+            // Count it as failed and tell the user instead of letting the exception
+            // abort the rest of the batch and leave it stuck in PROCESSING.
+            log.warn("[processSingleImage] rejected image {} in batch {}: {}",
+                    payload.originalFilename(), batchId, e.getMessage());
+            rejectInvalidImage(batch, payload, e);
+            return;
+        }
 
         Image image = createImage(batch, payload, vr);
 
@@ -159,6 +169,40 @@ public class ImageProcessingService {
             }
             log.error("[storeAndProcessImage] process image failed", e);
         }
+    }
+
+    private void rejectInvalidImage(ProcessingBatch batch, ImagePayload payload, Exception cause) {
+        batch.incrementFailedImages();
+        batchRepository.save(batch);
+
+        UUID customerId = batch.getCustomer().getId();
+        UUID batchId = batch.getId();
+
+        publishEvent(
+                customerId,
+                ImageSocketDto.builder()
+                        .status(batch.getStatus())
+                        .image(
+                                ImageDto.builder()
+                                        .batchId(batchId.toString())
+                                        .build()
+                        )
+                        .build(),
+                WebSocketConfig.IMAGE_CHANNEL
+        );
+
+        String reason = (cause.getMessage() != null) ? cause.getMessage() : "Invalid image";
+        publishEvent(
+                customerId,
+                SocketNotification.of(
+                        "ERROR",
+                        "/batches/" + batchId,
+                        "%s_INVALID_IMAGE".formatted(batchId),
+                        "INVALID_IMAGE",
+                        "%s could not be processed: %s".formatted(payload.originalFilename(), reason)
+                ),
+                WebSocketConfig.NOTIFICATION_CHANNEL
+        );
     }
 
     private Image createImage(ProcessingBatch batch, ImagePayload payload, ImageValidationResult vr) {
