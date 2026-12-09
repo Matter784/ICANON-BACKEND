@@ -17,7 +17,6 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Iterator;
 
@@ -60,6 +59,10 @@ public class ImageConversionService {
             Graphics2D g = rgbImage.createGraphics();
 
             try {
+                // TYPE_INT_RGB has no alpha: paint white first so transparent
+                // PNG/WebP areas don't turn black in the view image.
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, vr.width(), vr.height());
                 g.drawImage(image, 0, 0, null);
             } finally {
                 g.dispose();
@@ -113,8 +116,11 @@ public class ImageConversionService {
             );
 
             uploadService.uploadImageWithRetry(event.getViewFilePath(), payload);
-        } catch (IOException e) {
-            log.error(e.getMessage(), e);
+        } catch (Exception e) {
+            // Runs on an @Async thread: anything not caught here is lost, so log
+            // which file failed (unsupported format, decode error, storage error...).
+            log.error("[convertToWebP] failed to convert {} -> {}",
+                    event.getRawFilePath(), event.getViewFilePath(), e);
         }
     }
 
