@@ -42,6 +42,9 @@ storage:
   secret-key: ${STORAGE_SECRET_KEY}
   region: ${STORAGE_REGION}
   bucket: ${STORAGE_BUCKET}
+  # optional: S3-compatible server (MinIO). Empty = AWS S3
+  endpoint: ${STORAGE_ENDPOINT:}
+  public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}
 
 #logger
 logging:
