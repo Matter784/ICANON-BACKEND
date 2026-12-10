@@ -273,6 +273,7 @@ def start() -> None:
                 logger.info(
                     "Connected To",
                     storage="s3",
+                    endpoint=settings.storage_endpoint or "aws",
                     access_key=settings.storage_access_key,
                     region=settings.storage_region,
                     bucket_name=settings.storage_bucket,

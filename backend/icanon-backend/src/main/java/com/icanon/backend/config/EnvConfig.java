@@ -16,6 +16,8 @@ public class EnvConfig {
         setIfPresent("STORAGE_SECRET_KEY");
         setIfPresent("STORAGE_REGION");
         setIfPresent("STORAGE_BUCKET");
+        setIfPresent("STORAGE_ENDPOINT");
+        setIfPresent("STORAGE_PUBLIC_ENDPOINT");
         setIfPresent("FRONTEND_URL");
         setIfPresent("ADMIN_URL");
     }

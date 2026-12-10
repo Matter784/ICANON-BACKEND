@@ -24,5 +24,8 @@ class Settings(BaseSettings):
     storage_secret_key: str = ""
     storage_bucket: str = ""
     storage_region: str = ""
+    # optional S3-compatible server (MinIO). Empty = AWS S3.
+    # "host:port" without a scheme is allowed (Render private network); http is assumed.
+    storage_endpoint: str = ""
 
     max_workers: int = 1

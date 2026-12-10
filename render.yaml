@@ -58,6 +58,30 @@ services:
     maxmemoryPolicy: noeviction
     ipAllowList: [] # internal connections only
 
+  # ------------------------------------------- Image storage (MinIO, S3-compatible)
+  # Public web service: browsers load images from it through presigned URLs.
+  # The bucket is private; the backend creates it on first start.
+  - type: web
+    name: icanon-storage
+    runtime: image
+    region: frankfurt
+    plan: starter
+    image:
+      url: docker.io/minio/minio:latest
+    dockerCommand: minio server /data --address :9000 --console-address :9001
+    healthCheckPath: /minio/health/live
+    disk:
+      name: storage-data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: PORT
+        value: "9000"
+      - key: MINIO_ROOT_USER
+        value: icanon
+      - key: MINIO_ROOT_PASSWORD
+        generateValue: true
+
   # ------------------------------------------------------ Spring Boot API
   - type: web
     name: icanon-backend
@@ -113,18 +137,25 @@ services:
       - key: ALLOWED_ORIGINS
         value: https://icanon-app.onrender.com,https://icanon-admin.onrender.com
 
+      # image storage: MinIO on Render (icanon-storage). Uploads go over the
+      # private network; presigned image URLs use the public address.
+      - key: STORAGE_ENDPOINT
+        fromService: { type: web, name: icanon-storage, property: hostport }
+      - key: STORAGE_PUBLIC_ENDPOINT
+        value: https://icanon-storage.onrender.com
+      - key: STORAGE_ACCESS_KEY
+        value: icanon
+      - key: STORAGE_SECRET_KEY
+        fromService: { type: web, name: icanon-storage, envVarKey: MINIO_ROOT_PASSWORD }
+      - key: STORAGE_REGION
+        value: us-east-1
+      - key: STORAGE_BUCKET
+        value: icanon-images
+
       # secrets: entered in the dashboard
       - key: STRIPE_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STORAGE_ACCESS_KEY
-        sync: false
-      - key: STORAGE_SECRET_KEY
-        sync: false
-      - key: STORAGE_REGION
-        sync: false
-      - key: STORAGE_BUCKET
         sync: false
 
   # ------------------------------------------- Python image-scoring worker
@@ -154,14 +185,16 @@ services:
         value: icanon
       - key: RABBIT_PASSWORD
         fromService: { type: pserv, name: icanon-rabbitmq, envVarKey: RABBITMQ_DEFAULT_PASS }
+      - key: STORAGE_ENDPOINT
+        fromService: { type: web, name: icanon-storage, property: hostport }
       - key: STORAGE_ACCESS_KEY
-        sync: false
+        value: icanon
       - key: STORAGE_SECRET_KEY
-        sync: false
+        fromService: { type: web, name: icanon-storage, envVarKey: MINIO_ROOT_PASSWORD }
       - key: STORAGE_REGION
-        sync: false
+        value: us-east-1
       - key: STORAGE_BUCKET
-        sync: false
+        value: icanon-images
 
   # ------------------------------------------------------ AI search agent
   - type: worker

@@ -10,6 +10,7 @@ Everything is described in [`render.yaml`](render.yaml) (a Render Blueprint). On
 | `icanon-mysql`          | Private service | MySQL 8.4 with a 10 GB disk                  |
 | `icanon-rabbitmq`       | Private service | RabbitMQ with a 1 GB disk                    |
 | `icanon-redis`          | Key Value       | Redis-compatible cache                       |
+| `icanon-storage`        | Web (image)     | MinIO image storage (S3-compatible) with a 10 GB disk |
 | `icanon-app`            | Static site     | Customer frontend: *icanon-frontend* repo, `app/` |
 | `icanon-admin`          | Static site     | Admin console: *icanon-frontend* repo, `admin/` |
 
@@ -22,7 +23,7 @@ The app is split across two GitHub repositories, each with its own `render.yaml`
 
 | Repository | Blueprint creates |
 |---|---|
-| [`Matter784/ICANON-BACKEND`](https://github.com/Matter784/ICANON-BACKEND) | backend, image-workers, ai-agent, MySQL, RabbitMQ, Redis |
+| [`Matter784/ICANON-BACKEND`](https://github.com/Matter784/ICANON-BACKEND) | backend, image-workers, ai-agent, MySQL, RabbitMQ, Redis, storage |
 | [`Matter784/ICANO-Frontend`](https://github.com/Matter784/ICANO-Frontend) | `icanon-app` and `icanon-admin` static sites (free) |
 
 Deploy the **backend Blueprint first**, so its URL exists before the frontends are built.
@@ -38,10 +39,15 @@ Render deploys the `main` branch and redeploys on every push to it.
 |---|---|---|
 | `STRIPE_KEY` | backend | Stripe secret key (`sk_live_…` / `sk_test_…`) |
 | `STRIPE_WEBHOOK_SECRET` | backend | Stripe webhook signing secret (`whsec_…`) |
-| `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION`, `STORAGE_BUCKET` | backend, image-workers | S3 credentials and bucket |
 | `OPENAI_API_KEY` | ai-agent | OpenAI API key |
 
-Render generates the DB, RabbitMQ and JWT secrets itself, and wires up the hostnames between services.
+Render generates the DB, RabbitMQ, storage and JWT secrets itself, and wires up the hostnames
+between services.
+
+Images are stored on Render, in `icanon-storage` (MinIO), so no AWS account is needed. The
+backend creates the `icanon-images` bucket on its first start. Browsers load images straight
+from `https://icanon-storage.onrender.com` through short-lived signed links. To use AWS S3
+instead, remove `STORAGE_ENDPOINT` / `STORAGE_PUBLIC_ENDPOINT` and set real AWS keys.
 
 4. Click **Apply**. The first build takes a while: the Python image installs ML libraries.
 5. When `icanon-backend` is live, repeat steps 1–4 with `Matter784/ICANO-Frontend`.
@@ -54,12 +60,13 @@ The blueprint assumes these URLs:
 - API: `https://icanon-backend.onrender.com`
 - App: `https://icanon-app.onrender.com`
 - Admin: `https://icanon-admin.onrender.com`
+- Storage: `https://icanon-storage.onrender.com`
 
 If a name was already taken, Render adds a random suffix (for example `icanon-backend-x7k2`).
 Look at the real URLs in the dashboard. If any of them differ, update them in `render.yaml` (or
 in the dashboard):
 
-- `icanon-backend`: `FRONTEND_URL`, `ADMIN_URL`, `ALLOWED_ORIGINS`
+- `icanon-backend`: `FRONTEND_URL`, `ADMIN_URL`, `ALLOWED_ORIGINS`, `STORAGE_PUBLIC_ENDPOINT`
 - `icanon-app`: `VITE_BACKEND_URL`, `VITE_WS_URL`
 - `icanon-admin`: `VITE_API_BASE_URL`
 

@@ -21,6 +21,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -53,7 +54,8 @@ public class AuthServiceImpl implements AuthService {
             throw new BadCredentialsException("Invalid email or password");
         }
 
-        if (req.getHeader("Origin").equals(frontendAdmin) && user.getRole() != Role.ADMIN) {
+        // Origin is absent on non-browser requests: compare null-safely.
+        if (Objects.equals(req.getHeader("Origin"), frontendAdmin) && user.getRole() != Role.ADMIN) {
             throw new AccessDeniedException("Access Denied");
         }
 
@@ -81,7 +83,7 @@ public class AuthServiceImpl implements AuthService {
                 .password(passwordEncoder.encode(request.password()))
                 .build();
 
-        if (req.getHeader("Origin").equals(frontendAdmin)) user.setRole(Role.ADMIN);
+        if (Objects.equals(req.getHeader("Origin"), frontendAdmin)) user.setRole(Role.ADMIN);
         user = userRepo.save(user);
 
         String token = jwtService.generateToken(user.getEmail(), user.getId(), user.getRole().name());

@@ -144,7 +144,7 @@ CREATE TABLE `image` (
   `contrast_iqr` decimal(5,4) DEFAULT NULL,
   `contrast_midtones` decimal(5,4) DEFAULT NULL,
   `faces` int DEFAULT NULL,
-  `file_path` varchar(255) NOT NULL,
+  `file_path` varchar(255) DEFAULT NULL,
   `noise` decimal(5,4) DEFAULT NULL,
   `processed` bit(1) NOT NULL,
   `score` decimal(5,4) DEFAULT NULL,
